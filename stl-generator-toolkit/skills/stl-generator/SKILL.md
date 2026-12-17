@@ -1,6 +1,6 @@
 ---
 name: stl-generator
-description: Generate 3D-printable STL files with build123d (Python CAD) for woodworking jigs and fixtures, and for replacement parts modeled from a measured original. Use when the user wants a circle-cutting trammel or lampshade-ring jig, an angle wedge, spacing or setup blocks, a drilling guide, a router template, an alignment or assembly fixture, a replacement threaded light globe or shade, or any custom 3D-printed jig or part copied from measurements. Ships ready scripts plus a print-readiness check that refuses STLs that would misprint and flags overhangs that need supports. Default build volume is an Elegoo Neptune 4 Pro (220 x 220 x 260 mm usable), overridable per printer. Metric units.
+description: Generate 3D-printable STL files with build123d (Python CAD) for woodworking jigs and fixtures, and for replacement parts modeled from a measured original. Use when the user wants a circle-cutting trammel or lampshade-ring jig, an angle wedge, spacing or setup blocks, a drilling guide, a router template, an alignment or assembly fixture, a replacement threaded light globe or shade, or any custom 3D-printed jig or part copied from measurements, or wants an STL re-exported from a jig design they edited in SolidCraft (.sc). Ships ready scripts plus a print-readiness check that refuses STLs that would misprint and flags overhangs that need supports. Custom jigs also come as an editable design when SolidCraft is installed. Default build volume is an Elegoo Neptune 4 Pro (220 x 220 x 260 mm usable), overridable per printer. Metric units.
 ---
 
 # STL Generator for Jigs and Replacement Parts
@@ -115,9 +115,42 @@ glass's own groove measured 1.6 mm.
 
 ## Custom jigs
 
-Read `references/build123d_patterns.md` and `references/printer_specs.md` before
-writing code; they hold the clearances, minimum sizes, and the build123d idioms that
-keep a part on the bed. Then:
+Read `references/printer_specs.md` first: it holds the clearances and minimum sizes. Then see
+whether the user has SolidCraft, a free CAD app that lets them change the jig themselves:
+
+```bash
+python scripts/solidcraft_jig.py find
+```
+
+- **It prints a path, and the jig is made of plates, fences, holes, slots or pockets:** build it as a
+  SolidCraft design (next section).
+- **It is not installed:** use build123d (the section after). Don't ask the user to install
+  SolidCraft; the jig is just as good without it.
+- **The part has threads or sculpted curves:** use build123d even when SolidCraft is there. Its
+  overhang check took 96 seconds on the threaded globe and left 24 of 28 faces unmeasured.
+
+### With SolidCraft
+
+Read `references/solidcraft_jigs.md`, then:
+
+1. Work out the numbers the jig must measure: overall size, hole count, positions and diameters.
+2. Write the command file. Every size the user may want to change is a named parameter with a comment;
+   everything else is an expression of those.
+3. Run `python scripts/solidcraft_jig.py build jig.json -o <name> --open`. It writes `<name>.sc` and a
+   checked `<name>.stl`, and opens the design.
+4. Run `inspect` and compare it with your numbers. Then change each main parameter once on a copy and
+   check the size and hole count again: the user will edit this, so it has to follow.
+
+**When the user says they changed the design, run `export`, never `build`**, which would start again
+from your version. `export` can only see the saved file, so compare the values and the hole count it
+prints with what they told you. An old value means the edit was not saved: ask them to save and
+export again. Fewer holes than expected means some run off the edge, and the print check does not
+catch that. If `export` refuses, the old STL is still there but no longer matches the design; say so.
+
+### With build123d
+
+Read `references/build123d_patterns.md` before writing code; it holds the idioms that keep a part on
+the bed. Then:
 
 - **Export with `export_checked`** from `scripts/printcheck.py`, not a bare
   `export_stl`. Copy `printcheck.py` next to the custom script so the two travel
@@ -165,4 +198,7 @@ Give the user:
   fit (pins, hardware, bushings), a suggestion to print a small test piece of just
   that feature first; clearances vary between printers and filaments
 
-If they may want to edit it in CAD later, also export a STEP with `export_step`.
+For a jig built with SolidCraft, also give the `.sc` file's path, the two or three parameters most
+worth changing, and how to get a new STL: change the value in SolidCraft, save, then ask you to re-export.
+
+If they may want to edit a build123d part in CAD later, also export a STEP with `export_step`.

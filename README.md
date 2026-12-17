@@ -10,17 +10,17 @@ prd-toolkit, the living PRD, moved to its own repository, [PRDAnvil/prd-toolkit]
 
 ### stl-generator-toolkit
 
-Comprehensive toolkit for generating 3D printable STL files for woodworking jigs and fixtures using CadQuery.
+Comprehensive toolkit for generating 3D printable STL files for woodworking jigs and fixtures with build123d. With SolidCraft installed (optional), custom jigs also come as a design you can edit and re-export.
 
 **Features:**
-- **stl-generator skill** - Pre-built scripts, CadQuery patterns, printer specifications (Elegoo Neptune 4 Pro), and design best practices
+- **stl-generator skill** - Pre-built scripts, build123d patterns, printer specifications (Elegoo Neptune 4 Pro), and design best practices
 - **Slash commands** for common jigs:
   - `/stl-generate` - Generate custom STL files for any woodworking jig
   - `/stl-circle-jig` - Quick generation of circle cutting jigs for router work
   - `/stl-angle-wedge` - Generate angle guide wedges for compound cuts
   - `/stl-spacing-block` - Create precision spacing blocks for assembly
 - **Pre-built scripts**: Circle cutting jigs, angle wedges, spacing blocks
-- **Reference files**: CadQuery patterns and printer specifications
+- **Reference files**: build123d and SolidCraft patterns and printer specifications
 
 **For full documentation:** See [stl-generator-toolkit/README.md](./stl-generator-toolkit/README.md)
 
@@ -77,7 +77,7 @@ claude-plugins/
 │   ├── skills/                   # stl-generator
 │   ├── commands/                 # Slash commands
 │   ├── scripts/                  # Pre-built Python scripts
-│   ├── references/               # CadQuery patterns & printer specs
+│   ├── references/               # build123d & SolidCraft patterns & printer specs
 │   └── README.md                 # Plugin documentation
 └── README.md                     # This file
 ```
