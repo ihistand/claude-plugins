@@ -10,12 +10,13 @@ custom jig with `scripts/solidcraft_jig.py`, so the user gets a design they can 
 python scripts/solidcraft_jig.py find                      # path and version; exit 1 if not installed
 python scripts/solidcraft_jig.py build jig.json -o my_jig  # writes my_jig.sc and my_jig.stl
 python scripts/solidcraft_jig.py inspect my_jig.sc         # parameters, size of each part, every hole
+python scripts/solidcraft_jig.py open my_jig.sc            # show it to the user in SolidCraft
 python scripts/solidcraft_jig.py export my_jig.sc          # after an edit: a new my_jig.stl
 ```
 
 Run them with `uv run --with build123d`, like the other scripts. `build` and `export` take
-`--bed XxYxZ`, and `build --open` shows the design in SolidCraft. `build` will not replace an existing
-`.sc`, which may hold the user's edits, without `--force`.
+`--bed XxYxZ`. `build` will not replace an existing `.sc`, which may hold the user's edits, without
+`--force`, and then keeps the earlier one as `my_jig.sc.bak` (then `.bak2`, and so on).
 
 ## The command file
 
@@ -65,6 +66,8 @@ For anything else, with the path that `find` prints:
 - **A box sits by its corner**, not its center, unless you pass `center`. build123d is the other way round.
 - **A hole that breaks through an edge is cut, but missing from the hole list, with no warning.** The
   print check passes it too. Always compare the hole count with the number you expect.
+- **A pocket or slot that misses the part**, or a feature that is suppressed or rolled back, still
+  exports. `build`, `inspect` and `export` print a `warning:` line for each.
 - **A misspelled parameter is refused**, and the message names it. Nothing is written.
 
 ## Check that it can be edited

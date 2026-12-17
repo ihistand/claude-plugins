@@ -136,16 +136,20 @@ Read `references/solidcraft_jigs.md`, then:
 1. Work out the numbers the jig must measure: overall size, hole count, positions and diameters.
 2. Write the command file. Every size the user may want to change is a named parameter with a comment;
    everything else is an expression of those.
-3. Run `python scripts/solidcraft_jig.py build jig.json -o <name> --open`. It writes `<name>.sc` and a
-   checked `<name>.stl`, and opens the design.
+3. Run `python scripts/solidcraft_jig.py build jig.json -o <name>`. It writes `<name>.sc` and a
+   checked `<name>.stl`.
 4. Run `inspect` and compare it with your numbers. Then change each main parameter once on a copy and
-   check the size and hole count again: the user will edit this, so it has to follow.
+   check the size and hole count again: the user will edit this, so it has to follow. To fix something,
+   build again with `--force`.
+5. When it is right, run `python scripts/solidcraft_jig.py open <name>.sc` to show the user the design.
+   From then on it is theirs: ask before you use `--force` on it.
 
 **When the user says they changed the design, run `export`, never `build`**, which would start again
 from your version. `export` can only see the saved file, so compare the values and the hole count it
 prints with what they told you. An old value means the edit was not saved: ask them to save and
 export again. Fewer holes than expected means some run off the edge, and the print check does not
-catch that. If `export` refuses, the old STL is still there but no longer matches the design; say so.
+catch that. Tell the user about any `warning:` line too, such as a pocket that no longer cuts anything.
+If `export` refuses, the old STL is still there but no longer matches the design; say so.
 
 ### With build123d
 

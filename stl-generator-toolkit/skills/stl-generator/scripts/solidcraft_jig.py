@@ -8,6 +8,7 @@ as a .sc design whose sizes are named parameters, next to the STL:
     python solidcraft_jig.py find                          # path and version; exit 1 if not installed
     python solidcraft_jig.py build jig.json -o my_jig      # my_jig.sc + my_jig.stl
     python solidcraft_jig.py inspect my_jig.sc             # parameters, size, holes
+    python solidcraft_jig.py open my_jig.sc                # show it in SolidCraft
     python solidcraft_jig.py export my_jig.sc              # after an edit: a new my_jig.stl
 
 The command file for `build` is described in references/solidcraft_jigs.md. The STL goes
@@ -15,6 +16,8 @@ through printcheck.py, so a jig that would misprint is refused and nothing is wr
 """
 
 import argparse
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -78,19 +81,62 @@ def add_bed(parser):
     )
 
 
-def write_stl(step, stl, bed):
-    """Print-check a STEP file and write the STL. Exits without writing if it would misprint."""
+def base_name(output):
+    """'guide 5.2mm', 'guide 5.2mm.sc' and 'guide 5.2mm.stl' all name the same jig."""
+    name = str(output)
+    for ending in (".sc", ".stl"):
+        name = name.removesuffix(ending)
+    return name
+
+
+def checked_stl(step, tmp, stl, bed):
+    """Print-check a STEP file into the folder tmp. Returns (the STL, the report that names `stl`).
+
+    Exits if the part would misprint. The STL goes to its place only afterwards, with `place`,
+    because export_stl does not say when it could not write a file.
+    """
     from build123d import import_step
 
     from printcheck import export_checked
 
-    export_checked(import_step(str(step)), str(stl), bed)
+    made = Path(tmp) / "checked.stl"
+    out, err = io.StringIO(), io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            export_checked(import_step(str(step)), str(made), bed)
+    finally:
+        sys.stderr.write(err.getvalue().replace(str(made), str(stl)))
+    if not made.is_file():
+        raise JigError(f"could not write an STL for {stl}")
+    return made, out.getvalue().replace(str(made), str(stl))
 
 
-def build(spec, name, bed, force, open_after):
-    name = str(name)
-    for ending in (".sc", ".stl"):
-        name = name.removesuffix(ending)
+def place(made, target):
+    """Move a finished file to its place, or raise JigError and leave what was there."""
+    if target.is_dir():
+        raise JigError(f"{target} is a folder")
+    try:
+        shutil.move(made, target)
+    except OSError as e:
+        raise JigError(f"could not write {target}: {e.strerror}")
+
+
+def back_up(design):
+    """Rename a design to .bak, .bak2... so no earlier version is ever replaced."""
+    n = 1
+    while (backup := Path(f"{design}.bak{n if n > 1 else ''}")).exists():
+        n += 1
+    design.rename(backup)
+    print(f"Earlier design kept as {backup}")
+
+
+def stale(stl, design):
+    if stl.exists():
+        print(f"{stl} was not updated and does not match {design}", file=sys.stderr)
+
+
+def build(spec, output, bed, force):
+    name = base_name(output)
     design, stl = Path(name + ".sc"), Path(name + ".stl")
     if design.exists() and not force:
         raise JigError(f"{design} already exists and may hold edits; pass --force to replace it")
@@ -98,13 +144,19 @@ def build(spec, name, bed, force, open_after):
     with tempfile.TemporaryDirectory() as tmp:
         new, step = Path(tmp) / "jig.sc", Path(tmp) / "jig.step"
         run_cli("run", spec, "--param-check", "strict", "--quiet", "--save", new, "--out", step)
-        write_stl(step, stl, bed)
+        made, report = checked_stl(step, tmp, stl, bed)
+        warnings = read_design(new)["warnings"]
         if design.exists():
-            design.replace(str(design) + ".bak")
-        shutil.move(new, design)
+            back_up(design)
+        place(new, design)
+        try:
+            place(made, stl)
+        except JigError:
+            stale(stl, design)
+            raise
+    print(report, end="")
+    print_warnings(warnings)
     print(f"Design saved to {design}: edit it in SolidCraft, save, then re-export")
-    if open_after:
-        open_design(design)
 
 
 def require_folder(path):
@@ -120,7 +172,7 @@ def require_design(path):
 
 
 def read_design(design):
-    """Measure a saved design: {params, bodies, size, parts, holes}, lengths in mm."""
+    """Measure a saved design: {params, bodies, size, parts, holes, warnings}, lengths in mm."""
     require_design(design)
     steps = [
         {"command": "document.inspect", "params": {"sketches": False, "timeline": "summary"}},
@@ -133,6 +185,8 @@ def read_design(design):
         run_cli("run", script, "--in", design, "--results", "--json-out", out, "--quiet")
         document, measured, holes = json.loads(out.read_text(encoding="utf-8"))
     boxes = [b["bbox"] for b in measured["bodies"]]
+    if not boxes:
+        raise JigError(f"{design} has no bodies, so there is nothing to print")
 
     def extent(boxes):
         return [max(b["max"][a] for b in boxes) - min(b["min"][a] for b in boxes) for a in range(3)]
@@ -150,7 +204,26 @@ def read_design(design):
             ({"center": h["center"], "diameter": h["diameter"]} for h in holes["holes"]),
             key=lambda h: h["center"][:2],
         ),
+        "warnings": feature_warnings(document["timeline"]),
     }
+
+
+def feature_warnings(timeline):
+    """What SolidCraft knows is wrong but still exports: a cut that misses, a feature left out."""
+    found = []
+    for f in timeline:
+        if f.get("suppressed"):
+            found.append(f"{f['name']} is suppressed, so it is not in the jig")
+        elif f.get("rolled_back"):
+            found.append(f"{f['name']} is rolled back in the history, so it is not in the jig")
+        elif f.get("warning"):
+            found.append(f"{f['name']}: {f['warning']}")
+    return found
+
+
+def print_warnings(warnings):
+    for w in warnings:
+        print(f"  warning: {w}")
 
 
 def count_holes(holes):
@@ -178,38 +251,38 @@ def inspect(path, as_json):
     print(f"  {count_holes(design['holes'])}")
     for h in design["holes"]:
         print("    {:.2f} mm at {:.2f}, {:.2f}, {:.2f}".format(h["diameter"], *h["center"]))
+    print_warnings(design["warnings"])
 
 
 def export(path, output, bed):
     require_design(path)
-    stl = output or path.with_suffix(".stl")
+    stl = Path(base_name(output or path) + ".stl")
     require_folder(stl)
     try:
         design = read_design(path)
         print(f"Exporting {path} as last saved:")
         print_params(design)
         print(f"  {count_holes(design['holes'])}")
+        print_warnings(design["warnings"])
         with tempfile.TemporaryDirectory() as tmp:
             step = Path(tmp) / "jig.step"
             run_cli("run", "--in", path, "--out", step, "--quiet")
-            write_stl(step, stl, bed)
+            made, report = checked_stl(step, tmp, stl, bed)
+            place(made, stl)
+        print(report, end="")
     except (JigError, SystemExit) as e:
         if isinstance(e, JigError):
             print(f"error: {e}", file=sys.stderr)
-        if stl.exists():
-            print(f"{stl} was not updated and does not match {path}", file=sys.stderr)
+        stale(stl, path)
         sys.exit(1)
 
 
 def open_design(design):
-    """Show the design in SolidCraft. The jig is already written, so a failure only warns."""
-    try:
-        if sys.platform == "win32":
-            os.startfile(design)
-        else:
-            subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", design], check=True)
-    except (OSError, subprocess.CalledProcessError) as e:
-        print(f"  warning: could not open {design}: {e}")
+    require_design(design)
+    if sys.platform == "win32":
+        os.startfile(design)
+    elif subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", design]).returncode != 0:
+        raise JigError(f"could not open {design}")
 
 
 def find():
@@ -227,26 +300,29 @@ def main():
     b.add_argument("spec", type=Path, help="command file (JSON)")
     b.add_argument("-o", "--output", required=True, metavar="NAME", help="name for the .sc and .stl")
     add_bed(b)
-    b.add_argument("--force", action="store_true", help="replace an existing design, keeping it as NAME.sc.bak")
-    b.add_argument("--open", action="store_true", help="open the design in SolidCraft")
+    b.add_argument("--force", action="store_true", help="replace an existing design, keeping it as NAME.sc.bak, .bak2...")
     i = commands.add_parser("inspect", help="print a design's parameters, size and holes")
     i.add_argument("design", type=Path)
     i.add_argument("--json", action="store_true")
+    o = commands.add_parser("open", help="show a design in SolidCraft")
+    o.add_argument("design", type=Path)
     e = commands.add_parser("export", help="write the STL again from a saved design")
     e.add_argument("design", type=Path)
-    e.add_argument("-o", "--output", type=Path, metavar="STL", help="default: the design's name with .stl")
+    e.add_argument("-o", "--output", type=Path, metavar="NAME", help="name for the .stl (default: the design's)")
     add_bed(e)
     args = parser.parse_args()
     try:
         if args.command == "find":
             find()
         elif args.command == "build":
-            build(args.spec, args.output, args.bed, args.force, args.open)
+            build(args.spec, args.output, args.bed, args.force)
         elif args.command == "inspect":
             inspect(args.design, args.json)
+        elif args.command == "open":
+            open_design(args.design)
         elif args.command == "export":
             export(args.design, args.output, args.bed)
-    except JigError as e:
+    except (JigError, OSError) as e:
         sys.exit(f"error: {e}")
 
 
