@@ -24,11 +24,11 @@ export const plugins = [
   {
     id: 'stl-generator-toolkit',
     name: 'stl-generator-toolkit',
-    version: '2.1.0',
-    description: 'Generate 3D-printable STL files for woodworking jigs with build123d: a router circle-cutting trammel, exact angle wedges, spacing blocks, and custom designs, with a print-readiness check that refuses STLs that would misprint',
+    version: '2.2.0',
+    description: 'Generate 3D-printable STL files for woodworking jigs with build123d: a router circle-cutting trammel, exact angle wedges, spacing blocks, and custom designs, with a print-readiness check that refuses STLs that would misprint. With SolidCraft installed (optional), custom jigs also come as a design you can edit and re-export',
     install: '/plugin install stl-generator-toolkit@ihistand',
     commands: [
-      { name: '/stl-generate', description: 'Design a custom jig or fixture', workflow: 'Ready script if one fits → else build123d design → export_checked → measure the part' },
+      { name: '/stl-generate', description: 'Design a custom jig or fixture', workflow: 'Ready script if one fits → else a SolidCraft design you can edit, or build123d → print check → measure the part' },
       { name: '/stl-circle-jig', description: 'Router trammel for discs and rings', workflow: 'Diameters + bit + router screw pattern → pivots offset for the bit → STL' },
       { name: '/stl-angle-wedge', description: 'Wedge that holds work at an exact angle', workflow: 'Angle → printed on its side so the slope is exact → STL' },
       { name: '/stl-spacing-block', description: 'Spacing and setup blocks, single or a set', workflow: 'Height(s) → flat measuring faces, engraved labels → STL' },
